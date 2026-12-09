@@ -60,7 +60,7 @@ ol.steps{margin:0;padding-left:22px}
   <h2>1. Your question</h2>
   <textarea id="q" placeholder="Example: Configure OSPF between R1, R2 and R3. R1-R2 network 10.0.12.0/24 on serial, R2-R3 10.0.23.0/24 on FastEthernet. Put R3's LAN 192.168.3.0/24 in area 1."></textarea>
   <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add topology picture">
-    <div id="dropTxt">Add a topology picture (optional): click, drop, or paste a screenshot</div>
+    <div id="dropTxt"><b>Press Ctrl+V to paste a topology screenshot</b><br>or click here to choose a picture (optional)</div>
   </div>
   <input type="file" id="file" accept="image/*" hidden>
   <div class="row" style="margin-top:16px">
@@ -133,14 +133,20 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 function setImage(f) {
   if (!f || !f.type.startsWith("image/")) return;
   imgBlob = f; const u = URL.createObjectURL(f);
-  $("dropTxt").innerHTML = `<img src="${u}" alt="Topology picture"><span>Picture added. Click to change.</span>`;
+  $("dropTxt").innerHTML = `<img src="${u}" alt="Topology picture"><span>Picture added. Press Ctrl+V again or click to change.</span>`;
 }
 $("drop").onclick = () => $("file").click();
 $("drop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
 $("file").onchange = () => setImage($("file").files[0]);
 $("drop").ondragover = e => e.preventDefault();
 $("drop").ondrop = e => { e.preventDefault(); setImage(e.dataTransfer.files[0]); };
-document.addEventListener("paste", e => { for (const it of e.clipboardData.items) if (it.type.startsWith("image/")) setImage(it.getAsFile()); });
+document.addEventListener("paste", e => {
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  for (const it of items) if (it.kind === "file" && it.type.startsWith("image/")) {
+    e.preventDefault(); setImage(it.getAsFile()); $("status").textContent = "Screenshot pasted.";
+    $("drop").scrollIntoView({ behavior: "smooth", block: "center" }); return;
+  }
+});
 
 /* AI: the helper (Google Apps Script) holds the Gemini key */
 const PROMPT = `You are a Cisco networking lab expert. Read the student's practical question and, if given, the topology picture. Build a complete, working GNS3 lab that solves exactly that practical.
