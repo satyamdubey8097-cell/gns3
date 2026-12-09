@@ -111,12 +111,12 @@ ol.steps{margin:0;padding-left:22px}
 </section>
 </div>
 
-<details class="card"><summary>Settings (AI key)</summary>
+<details class="card" hidden><summary>Settings (AI key)</summary>
   <p class="small">Reading questions and pictures uses Google Gemini. The key is saved only in this browser.</p>
   <label for="key" class="small">Gemini API key</label>
   <input id="key" class="mono" autocomplete="off" placeholder="AIza...">
   <label for="model" class="small" style="display:block;margin-top:10px">Model</label>
-  <input id="model" class="mono" value="gemini-2.5-flash">
+  <input id="model" class="mono" value="gemini-flash-latest">
 </details>
 </main>
 
@@ -124,12 +124,12 @@ ol.steps{margin:0;padding-left:22px}
 <script src="presets.js"></script>
 <script>
 {
-const BUILTIN_KEY = "";
+const BUILTIN_KEY = "AQ.Ab8RN6IJh4YjJrryIcQiwEsfKFxT5Lz0dRCQNpyiKq7W7F1avQ";
 const $ = id => document.getElementById(id);
 const G = window.GNS3Gen;
 let lab = null, imgBlob = null;
 const store = { get: k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
-$("key").value = store.get("gkey"); $("model").value = store.get("gmodel") || "gemini-2.5-flash";
+$("key").value = store.get("gkey"); $("model").value = "gemini-flash-latest";
 $("img").value = store.get("gimg") || G.DEF_IMAGE;
 $("key").onchange = () => store.set("gkey", $("key").value.trim());
 $("model").onchange = () => store.set("gmodel", $("model").value.trim());
@@ -175,14 +175,14 @@ Return ONLY JSON with this shape:
  "steps": ["short exam-answer steps, 5 to 8 items"]}`;
 
 async function askGemini(question) {
-  const key = $("key").value.trim() || BUILTIN_KEY;
+  const key = BUILTIN_KEY || $("key").value.trim();
   if (!key) { $("key").closest("details").open = true; throw new Error("Add a Gemini API key in Settings at the bottom first."); }
   const parts = [{ text: PROMPT + "\n\nSTUDENT QUESTION:\n" + (question || "(no text, use the picture)") }];
   if (imgBlob) {
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(imgBlob); });
     parts.push({ inline_data: { mime_type: imgBlob.type || "image/png", data: b64 } });
   }
-  const model = ($("model").value.trim() || "gemini-2.5-flash").replace(/[^\w.\-]/g, "");
+  const model = ($("model").value.trim() || "gemini-flash-latest").replace(/[^\w.\-]/g, "");
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } })
