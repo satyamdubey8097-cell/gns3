@@ -192,7 +192,7 @@ async function askGemini(question) {
 $("gen").onclick = async () => {
   const q = $("q").value.trim();
   if (!q && !imgBlob) { $("status").textContent = "Type the question or add a picture first."; return; }
-  $("gen").disabled = true; $("status").textContent = "Building your lab, this takes 20 to 60 seconds...";
+  $("gen").disabled = true; $("status").textContent = "Building your lab, this takes 1 to 2 minutes. Keep this page open...";
   try { show(await askGemini(q)); $("status").textContent = "Done. Check the wires and configs, then download."; }
   catch (e) { $("status").textContent = ""; showErr(e.message || String(e)); }
   finally { $("gen").disabled = false; }
