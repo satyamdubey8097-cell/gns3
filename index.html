@@ -142,7 +142,7 @@ $("drop").ondrop = e => { e.preventDefault(); setImage(e.dataTransfer.files[0]);
 document.addEventListener("paste", e => { for (const it of e.clipboardData.items) if (it.type.startsWith("image/")) setImage(it.getAsFile()); });
 
 /* AI: the helper (Google Apps Script) holds the Gemini key */
-const HELPER_URL = "";
+const HELPER_URL = "https://script.google.com/macros/s/AKfycbzNqQyFUialWwumcdZjpLEyXSFt4ID0MYtdsRgjQlkTSTIzrmJg0R_2yY-SOpcwmzQjFw/exec";
 
 async function askGemini(question) {
   if (!HELPER_URL) throw new Error("AI reading is not set up yet. Use a ready practical below for now.");
