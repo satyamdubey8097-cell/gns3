@@ -111,28 +111,17 @@ ol.steps{margin:0;padding-left:22px}
 </section>
 </div>
 
-<details class="card" hidden><summary>Settings (AI key)</summary>
-  <p class="small">Reading questions and pictures uses Google Gemini. The key is saved only in this browser.</p>
-  <label for="key" class="small">Gemini API key</label>
-  <input id="key" class="mono" autocomplete="off" placeholder="AIza...">
-  <label for="model" class="small" style="display:block;margin-top:10px">Model</label>
-  <input id="model" class="mono" value="gemini-flash-latest">
-</details>
 </main>
 
 <script src="core.js"></script>
 <script src="presets.js"></script>
 <script>
 {
-const BUILTIN_KEY = "AQ.Ab8RN6IJh4YjJrryIcQiwEsfKFxT5Lz0dRCQNpyiKq7W7F1avQ";
 const $ = id => document.getElementById(id);
 const G = window.GNS3Gen;
 let lab = null, imgBlob = null;
 const store = { get: k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
-$("key").value = store.get("gkey"); $("model").value = "gemini-flash-latest";
 $("img").value = store.get("gimg") || G.DEF_IMAGE;
-$("key").onchange = () => store.set("gkey", $("key").value.trim());
-$("model").onchange = () => store.set("gmodel", $("model").value.trim());
 $("img").onchange = () => store.set("gimg", $("img").value.trim());
 $("q").value = store.get("gq"); $("q").oninput = () => store.set("gq", $("q").value);
 for (const k of Object.keys(window.PRESETS || {})) { const o = document.createElement("option"); o.value = k; o.textContent = k; $("preset").appendChild(o); }
@@ -152,53 +141,22 @@ $("drop").ondragover = e => e.preventDefault();
 $("drop").ondrop = e => { e.preventDefault(); setImage(e.dataTransfer.files[0]); };
 document.addEventListener("paste", e => { for (const it of e.clipboardData.items) if (it.type.startsWith("image/")) setImage(it.getAsFile()); });
 
-/* AI */
-const PROMPT = `You are a Cisco networking lab expert. Build a complete, working GNS3 lab that solves the student's practical question (and topology picture if given).
-Hardware rules:
-- Every router is a Cisco c3745 (IOS 12.4 adventerprisek9). Usable ports, short names: f0/0 f0/1 f1/0 f2/0 f3/0 f4/0 (FastEthernet) and s0/0 s0/1 s0/2 s0/3 (Serial). In configs write them as "interface fastethernet 1/0", "interface serial 0/0".
-- At most 10 routers. Each port used by at most one wire. Serial connects only to serial.
-- PCs are VPCS with one port e0. Connect each PC directly to a router FastEthernet port. There are no switches: if the question shows a switch, connect one PC per LAN straight to the router.
-- Use exactly the device names, IP addresses, masks, AS numbers, areas, process ids and passwords from the question or picture. If something is missing, choose sensible values.
-Config rules:
-- Router config = plain IOS lines as typed after "configure terminal". Do NOT include enable, configure terminal, end or write memory. Never use the character ~.
-- Include hostname, every used interface with its address and "no shutdown", loopbacks if needed, and everything the question asks (routing protocol, NAT, ACL, VPN, etc.) so that full end-to-end reachability works.
-- For IPv6 labs add "ipv6 unicast-routing" and also give each link an IPv4 address too, so interfaces come up reliably.
-- PC config = VPCS lines, e.g. "ip 192.168.1.10 255.255.255.0 192.168.1.1" (IPv6: "ip 2001:db8:1::10/64").
-Layout: give every device x and y from 0 to 100 that copy the picture's layout (or a clean layout if no picture).
-Return ONLY JSON with this shape:
-{"title": short practical title,
- "summary": 2-3 simple sentences explaining what the lab does,
- "routers": [{"name":"R1","x":20,"y":20,"config":"hostname R1\\ninterface serial 0/0\\n ip address 10.0.12.1 255.255.255.0\\n no shutdown\\n..."}],
- "pcs": [{"name":"PC1","x":5,"y":50,"config":"ip 192.168.1.10 255.255.255.0 192.168.1.1"}],
- "links": [{"a":"R1","pa":"s0/0","b":"R2","pb":"s0/0"}],
- "verify": [{"on":"R1","cmd":"show ip route","expect":"what to look for"}],
- "steps": ["short exam-answer steps, 5 to 8 items"]}`;
+/* AI: the helper (Google Apps Script) holds the Gemini key */
+const HELPER_URL = "";
 
 async function askGemini(question) {
-  const key = BUILTIN_KEY || $("key").value.trim();
-  if (!key) { $("key").closest("details").open = true; throw new Error("Add a Gemini API key in Settings at the bottom first."); }
-  const parts = [{ text: PROMPT + "\n\nSTUDENT QUESTION:\n" + (question || "(no text, use the picture)") }];
+  if (!HELPER_URL) throw new Error("AI reading is not set up yet. Use a ready practical below for now.");
+  const req = { q: question || "" };
   if (imgBlob) {
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(imgBlob); });
-    parts.push({ inline_data: { mime_type: imgBlob.type || "image/png", data: b64 } });
+    req.img = { mime: imgBlob.type || "image/png", data: b64 };
   }
-  const models = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
-  let j = null, lastErr = "";
-  for (let attempt = 0; attempt < 6 && !j; attempt++) {
-    const model = models[attempt % models.length];
-    if (attempt) { $("status").textContent = "Google is busy, trying again (" + (attempt + 1) + " of 6)..."; await new Promise(r => setTimeout(r, 2500 * attempt)); }
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } })
-    }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: "Network error: " + e.message } }) }));
-    const body = await res.json().catch(() => ({}));
-    if (res.ok) { j = body; break; }
-    lastErr = (body.error && body.error.message) || ("Gemini error " + res.status);
-    if (![0, 404, 429, 500, 502, 503, 504].includes(res.status)) break;
-  }
-  if (!j) throw new Error(lastErr + " Please try again in a minute.");
-  const txt = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).map(p => p.text || "").join("");
-  const m = txt.match(/\{[\s\S]*\}/);
+  let res;
+  try { res = await fetch(HELPER_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(req) }); }
+  catch (e) { throw new Error("Could not reach the AI helper. Check your internet and try again."); }
+  const j = await res.json().catch(() => ({}));
+  if (j.error) throw new Error(j.error);
+  const m = String(j.text || "").match(/\{[\s\S]*\}/);
   if (!m) throw new Error("The AI did not return a lab. Try again or add more detail.");
   return JSON.parse(m[0]);
 }
