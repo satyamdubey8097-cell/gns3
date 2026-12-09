@@ -104,10 +104,11 @@ ol.steps{margin:0;padding-left:22px}
   <label for="img" class="small">Router image name (must match the image in your GNS3)</label>
   <input id="img" class="mono" style="margin:4px 0 14px">
   <div class="row">
-    <button class="main" id="dl">Download GNS3 project (.zip)</button>
+    <button class="main" id="dl1">Download .gns3 file</button>
+    <button class="ghost" id="dl">Download .zip (with config notes)</button>
     <button class="ghost" id="copy">Copy all configs</button>
   </div>
-  <p class="small">Unzip, then in GNS3 choose File, Open project, and pick the .gns3 file inside. Needs a Cisco c3745 router template in GNS3.</p>
+  <p class="small">.gns3 file: put it in its own empty folder, then in GNS3 choose File, Open project and pick it. The .zip also has the configs as text and the answer steps. Needs the Cisco c3745 image in GNS3.</p>
 </section>
 </div>
 
@@ -233,12 +234,8 @@ function draw() {
 const ro = new ResizeObserver(draw); ro.observe(svg);
 
 /* download */
-async function saveFile(name, bytes) {
-  try {
-    const dl = window.claude && await window.claude.use("downloads");
-    if (dl) { await dl.save({ filename: name, data: new Blob([bytes], { type: "application/zip" }) }); return; }
-  } catch (e) { if (e && e.code === "declined") return; }
-  const u = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+async function saveFile(name, bytes, type) {
+  const u = URL.createObjectURL(new Blob([bytes], { type: type || "application/zip" }));
   const a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
@@ -247,6 +244,12 @@ $("dl").onclick = async () => {
   if (errs.length) { $("problems").scrollIntoView({ behavior: "smooth" }); return; }
   const b = G.buildFiles(lab, { image: $("img").value });
   await saveFile(b.folder + ".zip", G.zip(b.files));
+};
+$("dl1").onclick = async () => {
+  const errs = check();
+  if (errs.length) { $("problems").scrollIntoView({ behavior: "smooth" }); return; }
+  const b = G.buildFiles(lab, { image: $("img").value });
+  await saveFile(b.folder + ".gns3", b.single, "application/octet-stream");
 };
 $("copy").onclick = async () => {
   const b = G.buildFiles(lab, { image: $("img").value });

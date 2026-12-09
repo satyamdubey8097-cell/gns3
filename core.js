@@ -4,7 +4,7 @@
     "f0/0": [0, 0], "f0/1": [0, 1], "f1/0": [1, 0], "f2/0": [2, 0], "f3/0": [3, 0], "f4/0": [4, 0],
     "s0/0": [0, 16], "s0/1": [0, 17], "s0/2": [0, 32], "s0/3": [0, 33], "e0": [0, 0]
   };
-  const DROP = new Set(["enable", "configure terminal", "conf t", "end", "write memory", "wr", "copy run start"]);
+  const DROP = new Set(["enable", "configure terminal", "conf t", "end", "write memory", "write", "wr", "copy run start", "exit"]);
   const LS = "font-family: TypeWriter;font-size: 10.0;font-weight: bold;fill: #000000;fill-opacity: 1.0;";
   const DEF_IMAGE = "c3745-adventerprisek9-mz.124-25c.image";
 
@@ -53,6 +53,17 @@
     return errs;
   }
 
+  /* journal style: "exit" after every block (interface, router ...), no indentation */
+  function journal(code) {
+    const out = [];
+    code.forEach((l, i) => {
+      const sub = /^\s/.test(l), next = code[i + 1], nextSub = next !== undefined && /^\s/.test(next);
+      out.push(l.trim());
+      if (sub && !nextSub) out.push("exit");
+      else if (!sub && nextSub === false && /^(interface|router|line)\s/i.test(l)) out.push("exit");
+    });
+    return out;
+  }
   function routerCode(r) { const c = cleanCode(r.config); if (!c.some(l => /^hostname\s/i.test(l))) c.unshift("hostname " + r.name); return c; }
 
   /* lab -> {files:[[path, string]], folder} */
@@ -61,7 +72,7 @@
     const image = (opts.image || DEF_IMAGE).trim();
     const name = safeName(lab.title);
     const routers = lab.routers || [], pcs = lab.pcs || [];
-    const ids = {}, files = [], nodes = [], allcfg = [];
+    const ids = {}, files = [], nodes = [], allcfg = [], embed = {};
     const pos = layout(lab);
     routers.forEach((r, i) => {
       const id = ids[r.name] = uuid(), n = i + 1, [x, y] = pos[r.name];
@@ -82,10 +93,11 @@
         symbol: ":/symbols/router.svg", template_id: null, width: 66, x: x, y: y, z: 1
       });
       const code = routerCode(r);
-      const ban = ["enable", "configure terminal", ...code, "end", "write memory"];
+      const ban = ["enable", "configure terminal", ...journal(code), "end", "write"];
       const head = ["!", "no ip domain lookup", "line con 0", " exec-timeout 0 0", " logging synchronous", "!"];
-      files.push([`${name}/project-files/dynamips/${id}/configs/i${n}_startup-config.cfg`,
-        [...head, ...code, "!", "banner motd ~", ...ban, "~", "end", ""].join("\n")]);
+      const cfgText = [...head, ...code, "!", "banner motd ~", ...ban, "~", "end", ""].join("\n");
+      files.push([`${name}/project-files/dynamips/${id}/configs/i${n}_startup-config.cfg`, cfgText]);
+      embed[id] = ["startup_config_content", cfgText];
       allcfg.push(r.name + "\n" + ban.join("\n") + "\n");
     });
     pcs.forEach(p => {
@@ -98,6 +110,7 @@
       });
       const code = cleanCode(p.config);
       files.push([`${name}/project-files/vpcs/${id}/startup.vpc`, code.join("\n") + "\n"]);
+      embed[id] = ["startup_script", code.join("\n") + "\n"];
       allcfg.push(p.name + "\n" + code.join("\n") + "\n");
     });
     const links = (lab.links || []).map(l => {
@@ -123,7 +136,10 @@
       files.push([`${name}/ANSWER - aim and steps.txt`, (`AIM: ${lab.title || ""}\r\n\r\n${lab.summary || ""}\r\n\r\nSTEPS\r\n` +
         (lab.steps || []).map((s, i) => `${i + 1}. ${s}`).join("\r\n") + "\r\n")]);
     }
-    return { folder: name, files: files };
+    /* single .gns3 file with the configs embedded (no folder needed) */
+    const solo = JSON.parse(JSON.stringify(proj));
+    for (const nd of solo.topology.nodes) { const e = embed[nd.node_id]; if (e) nd.properties[e[0]] = e[1]; }
+    return { folder: name, files: files, single: JSON.stringify(solo, null, 4) };
   }
 
   /* positions: use x,y 0-100 from lab, else circle */
