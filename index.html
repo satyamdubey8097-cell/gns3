@@ -220,7 +220,7 @@ function draw() {
     s += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${ser ? "var(--ser)" : "var(--fe)"}" stroke-width="2.5" ${ser ? 'stroke-dasharray="8 6"' : ""}/>`;
     const lab1 = (X, Y, t) => `<text x="${X}" y="${Y}" font-size="12" text-anchor="middle" fill="var(--mut)" class="mono" paint-order="stroke" stroke="var(--bg)" stroke-width="4">${esc(t)}</text>`;
     const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, f = Math.min(.45, 58 / L), nx = -dy / L * 11, ny = dx / L * 11;
-    s += lab1(A[0] + dx * f + nx, A[1] + dy * f + ny + 4, G.normPort(k.pa)) + lab1(B[0] - dx * f + nx, B[1] - dy * f + ny + 4, G.normPort(k.pb));
+    s += lab1(A[0] + dx * f + nx, A[1] + dy * f + ny + 4, G.normPort(k.pa)) + lab1(B[0] - dx * f - nx, B[1] - dy * f - ny + 4, G.normPort(k.pb));
   }
   for (const [n, t] of all) {
     const [x, y] = P[n.name];
