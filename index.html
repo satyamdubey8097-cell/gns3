@@ -182,13 +182,21 @@ async function askGemini(question) {
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(imgBlob); });
     parts.push({ inline_data: { mime_type: imgBlob.type || "image/png", data: b64 } });
   }
-  const model = ($("model").value.trim() || "gemini-flash-latest").replace(/[^\w.\-]/g, "");
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } })
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((j.error && j.error.message) || ("Gemini error " + res.status));
+  const models = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+  let j = null, lastErr = "";
+  for (let attempt = 0; attempt < 6 && !j; attempt++) {
+    const model = models[attempt % models.length];
+    if (attempt) { $("status").textContent = "Google is busy, trying again (" + (attempt + 1) + " of 6)..."; await new Promise(r => setTimeout(r, 2500 * attempt)); }
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } })
+    }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: "Network error: " + e.message } }) }));
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) { j = body; break; }
+    lastErr = (body.error && body.error.message) || ("Gemini error " + res.status);
+    if (![0, 404, 429, 500, 502, 503, 504].includes(res.status)) break;
+  }
+  if (!j) throw new Error(lastErr + " Please try again in a minute.");
   const txt = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).map(p => p.text || "").join("");
   const m = txt.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("The AI did not return a lab. Try again or add more detail.");
